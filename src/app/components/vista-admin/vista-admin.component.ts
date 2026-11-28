@@ -1,6 +1,6 @@
 import { ORIGEN_API } from '../../services/origen-api';
 import { HttpClient } from '@angular/common/http';
-import { Component, computed, DestroyRef, OnInit, inject, input, output, signal } from '@angular/core';
+import { Component, DestroyRef, OnInit, inject, input, output, signal } from '@angular/core';
 import { Observable, retry, throwError, timer } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
@@ -13,23 +13,22 @@ const SECCIONES = [
     ['id', 'ID'], ['titulo', 'Vivienda'], ['distrito', 'Distrito'], ['precio', 'Precio (S/)'], ['estado', 'Estado']
   ] },
   { id: 'alquileres', titulo: 'Alquileres', columnas: [
-    ['id', 'ID'], ['titulo', 'Vivienda'], ['estudiante', 'Estudiante'], ['estado', 'Solicitud'],
-    ['reserva', 'Reserva'], ['fecha', 'Fecha']
+    ['id', 'ID'], ['titulo', 'Vivienda'], ['estudiante', 'Estudiante'],
+    ['estado', 'Estado'], ['fecha', 'Fecha']
   ] },
   { id: 'resenas', titulo: 'Reseñas', columnas: [
     ['id', 'ID'], ['autor', 'Autor'], ['destino', 'Destino'], ['calificacion', 'Nota / 5'],
     ['comentario', 'Comentario'], ['estado', 'Estado']
   ] },
-  { id: 'reportes', titulo: 'Reportes', columnas: [] },
   { id: 'administradores', titulo: 'Administradores', columnas: [
-    ['id', 'ID'], ['correo', 'Correo'], ['rol', 'Nivel'], ['estado', 'Estado']
+    ['id', 'ID'], ['correo', 'Correo'], ['rol', 'Rol'], ['estado', 'Estado']
   ] },
   { id: 'auditoria', titulo: 'Auditoría', columnas: [
-    ['fecha', 'Fecha'], ['evento', 'Qué pasó'], ['cuenta', 'Cuenta asociada'], ['id_cuenta', 'ID de cuenta'], ['registro', 'Registro afectado'], ['cambio', 'Cambio de estado']
+    ['id', 'ID'], ['fecha', 'Fecha'], ['evento', 'Acción'], ['id_usuario_editar', 'ID de editor'],
+    ['seccion', 'Sección'], ['id_registro', 'ID de registro'],
+    ['estado_anterior', 'Estado anterior'], ['estado_nuevo', 'Estado nuevo']
   ] }
 ] as const;
-
-const CORREO_SUPREMO = 'adminsupremo@upc.edu.pe';
 
 const ACCIONES = {
   usuarios: { estadoInactivo: 'Inactiva', retirar: 'Desactivar', restaurar: 'Reactivar' },
@@ -37,32 +36,8 @@ const ACCIONES = {
   resenas: { estadoInactivo: 'Oculta', retirar: 'Ocultar', restaurar: 'Restaurar' }
 } as const;
 
-const REPORTES = [
-  {
-    id: 'solicitudes', titulo: 'Solicitudes por atender', destino: SECCIONES[3],
-    descripcion: 'Identifica cuántas solicitudes de alquiler esperan respuesta del arrendador.',
-    columnas: [['grupo', 'Estado de la solicitud'], ['total', 'Solicitudes']]
-  },
-  {
-    id: 'reservas', titulo: 'Seguimiento de reservas', destino: SECCIONES[3],
-    descripcion: 'Revisa qué reservas están pendientes de confirmación, cuáles siguen confirmadas y cuáles finalizaron.',
-    columnas: [['grupo', 'Estado de la reserva'], ['total', 'Reservas']]
-  },
-  {
-    id: 'viviendas', titulo: 'Disponibilidad por distrito', destino: SECCIONES[2],
-    descripcion: 'Identifica dónde quedan viviendas disponibles. Las viviendas retiradas se cuentan por separado.',
-    columnas: [['grupo', 'Distrito'], ['disponibles', 'Disponibles'], ['reservadas', 'Reservadas'],
-      ['retiradas', 'Retiradas'], ['total', 'Total']]
-  },
-  {
-    id: 'resenas', titulo: 'Moderación de reseñas', destino: SECCIONES[4],
-    descripcion: 'Consulta cuántas reseñas están visibles u ocultas y abre Reseñas para revisar cada caso.',
-    columnas: [['grupo', 'Tipo de reseña'], ['visibles', 'Visibles'], ['ocultas', 'Ocultas'], ['total', 'Total']]
-  }
-] as const;
-
 type Seccion = typeof SECCIONES[number];
-type Fila = Record<string, string | number | null>;
+type Fila = Record<string, string | number | boolean | null>;
 interface PaginaAdmin {
   filas: Fila[];
   haySiguiente: boolean;
@@ -76,19 +51,14 @@ interface PaginaAdmin {
 export class VistaAdminComponent implements OnInit {
   readonly nombre = input.required<string>();
   readonly idCuenta = input.required<number>();
-  readonly correoCuenta = input.required<string>();
-  readonly esSupremo = computed(() => this.correoCuenta().trim().toLowerCase() === CORREO_SUPREMO);
   readonly salir = output<void>();
-  readonly secciones = computed(() => SECCIONES.filter(item => item.id !== 'administradores' || this.esSupremo()));
+  readonly secciones = SECCIONES;
   readonly errorNuevaCuenta = signal('');
   readonly cuentaContrasena = signal<number | null>(null);
   readonly errorContrasena = signal('');
   readonly seccion = signal<Seccion>(SECCIONES[0]);
   readonly pagina = signal(0);
   readonly busqueda = signal('');
-  readonly reportes = REPORTES;
-  readonly reporte = computed(() => REPORTES.find(item => item.id === this.busqueda()) ?? REPORTES[0]);
-  readonly columnas = computed(() => this.seccion().id === 'reportes' ? this.reporte().columnas : this.seccion().columnas);
   readonly datos = signal<PaginaAdmin | null>(null);
   readonly cargando = signal(false);
   readonly error = signal('');
@@ -110,7 +80,7 @@ export class VistaAdminComponent implements OnInit {
     this.cerrarCambioContrasena();
     this.seccion.set(seccion);
     this.pagina.set(pagina);
-    this.busqueda.set(seccion.id === 'reportes' ? buscar || REPORTES[0].id : buscar.trim());
+    this.busqueda.set(buscar.trim());
     this.datos.set(null);
     this.error.set('');
     this.cargando.set(true);
@@ -149,17 +119,12 @@ export class VistaAdminComponent implements OnInit {
     return seccion === 'usuarios' || seccion === 'propiedades' || seccion === 'resenas' ? ACCIONES[seccion] : null;
   }
 
-  esCuentaSuprema(fila: Fila): boolean {
-    return String(fila['correo'] ?? '').trim().toLowerCase() === CORREO_SUPREMO;
-  }
-
   puedeCambiarCuenta(fila: Fila): boolean {
-    return fila['id'] !== this.idCuenta() && !this.esCuentaSuprema(fila)
-      && (fila['rol'] !== 'ADMINISTRADOR' || this.esSupremo());
+    return fila['id'] !== this.idCuenta();
   }
 
   crearAdministrador(formulario: HTMLFormElement, correo: string, contrasena: string, confirmacion: string): void {
-    if (!this.esSupremo() || this.cargando() || this.cambiandoEstado() || this.accesoDenegado()) return;
+    if (this.cargando() || this.cambiandoEstado() || this.accesoDenegado()) return;
     this.errorNuevaCuenta.set('');
     this.mensajeEstado.set('');
     if (contrasena !== confirmacion) {
@@ -171,14 +136,9 @@ export class VistaAdminComponent implements OnInit {
       { correo: correo.trim(), contrasena, confirmacion }, { withCredentials: true }), () => formulario.reset());
   }
 
-  puedeCambiarContrasena(fila: Fila): boolean {
-    return this.puedeCambiarCuenta(fila)
-      || (this.esSupremo() && fila['id'] === this.idCuenta() && this.esCuentaSuprema(fila));
-  }
-
   abrirCambioContrasena(fila: Fila): void {
     const id = fila['id'];
-    if (typeof id !== 'number' || !this.puedeCambiarContrasena(fila)) return;
+    if (typeof id !== 'number') return;
     this.errorContrasena.set('');
     this.cuentaContrasena.set(id);
   }
@@ -190,7 +150,7 @@ export class VistaAdminComponent implements OnInit {
 
   guardarContrasena(fila: Fila, contrasena: string, confirmacion: string): void {
     const id = fila['id'];
-    if (typeof id !== 'number' || id !== this.cuentaContrasena() || !this.puedeCambiarContrasena(fila)
+    if (typeof id !== 'number' || id !== this.cuentaContrasena()
         || this.cambiandoEstado() || this.accesoDenegado()) return;
 
     this.mensajeEstado.set('');
@@ -227,7 +187,7 @@ export class VistaAdminComponent implements OnInit {
         || ((seccion.id === 'usuarios' || seccion.id === 'administradores') && !this.puedeCambiarCuenta(fila))) return;
 
     const activo = fila['estado'] === accion.estadoInactivo;
-    if (!activo && fila['rol'] === 'ADMINISTRADOR' && !window.confirm('¿Dar de baja a este administrador secundario?')) return;
+    if (!activo && fila['rol'] === 'ADMINISTRADOR' && !window.confirm('¿Dar de baja a este administrador?')) return;
     const recurso = seccion.id === 'administradores' ? 'usuarios' : seccion.id;
     this.procesarCambio(this.http.patch<void>(`${ORIGEN_API}/api/admin/${recurso}/${id}/estado`,
       { activo }, { withCredentials: true }));
@@ -259,12 +219,16 @@ export class VistaAdminComponent implements OnInit {
 
   mostrarCelda(fila: Fila, clave: string): string | number {
     const valor = fila[clave];
+    if (clave === 'estado_anterior' || clave === 'estado_nuevo') {
+      if (valor === 'true') return 'Activo';
+      if (valor === 'false') return 'Inactivo';
+    }
     if (clave === 'rol' && valor === 'ADMINISTRADOR') {
-      return this.esCuentaSuprema(fila) ? 'Administrador supremo' : 'Administrador secundario';
+      return 'Administrador';
     }
     if (clave === 'fecha' && typeof valor === 'string') {
       return valor.slice(0, 10).split('-').reverse().join('/');
     }
-    return valor ?? '—';
+    return typeof valor === 'boolean' ? String(valor) : valor ?? '—';
   }
 }

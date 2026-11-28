@@ -2,12 +2,14 @@ import { Component, ViewEncapsulation, Input, Output, EventEmitter, OnChanges, S
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { GRUPOS_DISTRITOS_LIMA_CALLAO } from '../../models/distritos.model';
-import { CatalogosPropiedad, LugarCercano, Propiedad, TIPOS_ENTORNO, TipoEntorno } from '../../models/propiedad.model';
+import { CatalogosPropiedad, Coordenadas, LugarCercano, Propiedad, TIPOS_ENTORNO, TipoEntorno } from '../../models/propiedad.model';
+
+import { MapaViviendaComponent } from '../mapa-vivienda/mapa-vivienda.component';
 
 @Component({
   selector: 'app-modal-publicar',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, MapaViviendaComponent],
   encapsulation: ViewEncapsulation.None,
   templateUrl: './modal-publicar.component.html',
   styleUrl: './modal-publicar.component.css'
@@ -56,13 +58,14 @@ export class ModalPublicarComponent implements OnChanges {
   }
 
   @Output() cerrarModalPublicar = new EventEmitter<void>();
-  @Output() guardarPropiedad = new EventEmitter<{ entorno: LugarCercano[]; serviciosPersonalizados: string[]; fotos: File[]; fotosRetiradas: string[] }>();
+  @Output() guardarPropiedad = new EventEmitter<{ ubicacion: Coordenadas | null; entorno: LugarCercano[]; serviciosPersonalizados: string[]; fotos: File[]; fotosRetiradas: string[] }>();
 
   readonly categoriasEntorno = (Object.keys(TIPOS_ENTORNO) as TipoEntorno[])
     .filter(tipo => tipo !== 'PERSONALIZADO')
     .map(tipo => ({ tipo, etiqueta: TIPOS_ENTORNO[tipo].etiqueta }));
   entorno: { categoria: string; nombre: string; minutos: number | null }[] = [];
   serviciosPersonalizados: { nombre: string }[] = [];
+  ubicacion: Coordenadas | null = null;
   errorEntorno = '';
   errorFotos = '';
   fotos: File[] = [];
@@ -75,6 +78,10 @@ export class ModalPublicarComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['modalPublicarAbierto'] || changes['vivienda']) {
+      const vivienda = this.vivienda;
+      this.ubicacion = vivienda?.latitud != null && vivienda.longitud != null
+        ? { latitud: vivienda.latitud, longitud: vivienda.longitud }
+        : null;
       this.entorno = (this.vivienda?.entorno ?? []).map(lugar => ({
         categoria: lugar.categoria ?? TIPOS_ENTORNO[lugar.tipo].etiqueta,
         nombre: lugar.nombre ?? '',
@@ -152,6 +159,6 @@ export class ModalPublicarComponent implements OnChanges {
       lugares.push({ tipo, categoria: tipo === 'PERSONALIZADO' ? etiqueta : null, nombre: nombreLimpio || null, minutos });
     }
     const serviciosPersonalizados = [...new Set(this.serviciosPersonalizados.map(servicio => servicio.nombre.trim()).filter(Boolean))];
-    this.guardarPropiedad.emit({ entorno: lugares, serviciosPersonalizados, fotos: this.fotos, fotosRetiradas: [...this.fotosRetiradas] });
+    this.guardarPropiedad.emit({ ubicacion: this.ubicacion, entorno: lugares, serviciosPersonalizados, fotos: this.fotos, fotosRetiradas: [...this.fotosRetiradas] });
   }
 }

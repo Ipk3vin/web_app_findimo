@@ -27,6 +27,11 @@ export interface LugarCercano {
   minutos: number;
 }
 
+export interface Coordenadas {
+  latitud: number;
+  longitud: number;
+}
+
 export interface Propiedad {
   idPropiedad: number;
   idPerfilArrendador?: number;
@@ -39,6 +44,8 @@ export interface Propiedad {
   area?: number | null;
   direccion: string;
   distrito: string;
+  latitud?: number | null;
+  longitud?: number | null;
   estado: boolean;
   reservada?: boolean;
   entorno?: LugarCercano[];
@@ -68,6 +75,8 @@ export interface PropiedadRequest {
   area?: number | null;
   direccion: string;
   distrito: string;
+  latitud?: number | null;
+  longitud?: number | null;
   estado: boolean;
   entorno?: LugarCercano[];
   fotosRetiradas?: string[];

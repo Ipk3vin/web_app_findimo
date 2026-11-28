@@ -1,12 +1,12 @@
 <div class="admin">
   <header class="admin-barra">
     <strong>FINDIMO</strong>
-    <span>{{ nombre() }} · {{ esSupremo() ? 'Administrador supremo' : 'Administrador secundario' }}</span>
+    <span>{{ nombre() }} · Administrador</span>
   </header>
 
   <div class="admin-contenido">
     <nav aria-label="Menú de administración">
-      @for (item of secciones(); track item.id) {
+      @for (item of secciones; track item.id) {
         <button type="button" [attr.aria-current]="seccion().id === item.id ? 'page' : null"
           [disabled]="cargando() || cambiandoEstado() || accesoDenegado()" (click)="cargar(item)">{{ item.titulo }}</button>
       }
@@ -18,7 +18,7 @@
       @if (seccion().id === 'administradores') {
         <form #nuevaCuenta class="nueva-cuenta"
           (submit)="$event.preventDefault(); crearAdministrador(nuevaCuenta, correo.value, clave.value, confirmacion.value)">
-          <h2>Crear administrador secundario</h2>
+          <h2>Crear administrador</h2>
           <label>Correo <input #correo type="email" name="correo" maxlength="255" autocomplete="off" required></label>
           <label>Contraseña <input #clave type="password" name="clave" maxlength="72" autocomplete="new-password" required></label>
           <label>Confirmar contraseña <input #confirmacion type="password" name="confirmacion" maxlength="72" autocomplete="new-password" required></label>
@@ -38,25 +38,6 @@
             }
           </div>
         </form>
-      }
-      @if (seccion().id === 'reportes') {
-        <section class="reporte" aria-label="Tipo de reporte">
-          <div>
-            <label for="tipo-reporte">Consultar</label>
-            <select #tipo id="tipo-reporte" [value]="reporte().id" [disabled]="cargando() || accesoDenegado()"
-              (change)="cargar(seccion(), 0, tipo.value)">
-              @for (opcion of reportes; track opcion.id) {
-                <option [value]="opcion.id">{{ opcion.titulo }}</option>
-              }
-            </select>
-          </div>
-          <p>{{ reporte().descripcion }}</p>
-          <button type="button" [disabled]="cargando() || accesoDenegado()"
-            (click)="cargar(reporte().destino)">Abrir {{ reporte().destino.titulo }}</button>
-        </section>
-      }
-      @if (seccion().id === 'auditoria') {
-        <p>Historial de cambios. La cuenta asociada identifica al administrador en los cambios del panel.</p>
       }
       @if (mensajeEstado()) { <p role="status">{{ mensajeEstado() }}</p> }
       @if (cargando()) {
@@ -80,7 +61,7 @@
             <table [attr.aria-label]="seccion().titulo">
               <thead>
                 <tr>
-                  @for (columna of columnas(); track columna[0]) {
+                  @for (columna of seccion().columnas; track columna[0]) {
                     <th scope="col">{{ columna[1] }}</th>
                   }
                   @if (accionEstado()) { <th scope="col">Acción</th> }
@@ -89,7 +70,7 @@
               <tbody>
                 @for (fila of resultado.filas; track $index) {
                   <tr>
-                    @for (columna of columnas(); track columna[0]) {
+                    @for (columna of seccion().columnas; track columna[0]) {
                       <td>{{ mostrarCelda(fila, columna[0]) }}</td>
                     }
                     @if (accionEstado(); as accion) {
@@ -99,14 +80,12 @@
                             (click)="cambiarEstado(fila)">
                             {{ fila['estado'] === accion.estadoInactivo ? accion.restaurar : accion.retirar }}
                           </button>
-                        } @else if (esCuentaSuprema(fila)) {
-                          Cuenta protegida
                         } @else if (fila['id'] === idCuenta()) {
                           Tu cuenta
                         } @else {
                           —
                         }
-                        @if ((seccion().id === 'usuarios' || seccion().id === 'administradores') && puedeCambiarContrasena(fila)) {
+                        @if ((seccion().id === 'usuarios' || seccion().id === 'administradores')) {
                           <button type="button" [disabled]="cambiandoEstado() || accesoDenegado()"
                             [attr.aria-expanded]="cuentaContrasena() === fila['id']"
                             (click)="abrirCambioContrasena(fila)">Cambiar contraseña</button>
@@ -116,7 +95,7 @@
                   </tr>
                   @if (cuentaContrasena() !== null && cuentaContrasena() === fila['id']) {
                     <tr>
-                      <td [attr.colspan]="columnas().length + 1">
+                      <td [attr.colspan]="seccion().columnas.length + 1">
                         <form class="nueva-cuenta"
                           (submit)="$event.preventDefault(); guardarContrasena(fila, nuevaClave.value, repetirClave.value)">
                           <h2>Cambiar contraseña de {{ fila['correo'] }}</h2>

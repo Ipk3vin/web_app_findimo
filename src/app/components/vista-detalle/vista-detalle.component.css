@@ -387,6 +387,10 @@
   background: #f8fafc;
 }
 
+.detalle-mapa-vivienda {
+  --altura-mapa-vivienda: clamp(360px, 60vh, 560px);
+}
+
 /* 4. Conoce el entorno */
 .surroundings-section-block {
   border: 2px solid #0284c7;

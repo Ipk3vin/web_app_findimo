@@ -125,10 +125,10 @@
             <form class="chat-form" (ngSubmit)="enviar()">
               <input type="text" name="borrador" [(ngModel)]="borrador" aria-label="Mensaje"
                 placeholder="Escribe un mensaje" maxlength="1000" [disabled]="enviando() || mensajes() === null" />
-              @if (chat.situacion !== 'CANCELADA' && esArrendador() === chat.arrendador) {
+              @if (esArrendador() === chat.arrendador) {
                 @if (!chat.reserva || chat.reserva === 'RECHAZADA') {
                   <button type="button" class="chat-reservar" [disabled]="procesandoReserva()"
-                    (click)="gestionarReserva(chat, 'PENDIENTE')">{{ chat.arrendador ? 'Brindar alquiler' : 'Solicitar alquiler' }}</button>
+                    (click)="gestionarReserva(chat, 'PENDIENTE')">{{ chat.situacion === 'CANCELADA' ? 'Volver a solicitar reserva' : (chat.arrendador ? 'Brindar alquiler' : 'Solicitar alquiler') }}</button>
                 } @else if (chat.reserva === 'PENDIENTE' && !chat.reservaSolicitadaPorMi) {
                   <button type="button" class="chat-reservar" [disabled]="procesandoReserva()"
                     (click)="gestionarReserva(chat, 'CONFIRMADA')">Confirmar alquiler</button>

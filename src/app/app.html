@@ -5,7 +5,7 @@
 
 <!-- 1. BARRA DE NAVEGACIÓN SUPERIOR (NAVBAR) -->
 @if (usuarioActual?.nombreRol === 'ADMINISTRADOR') {
-  <app-vista-admin [nombre]="usuarioActual?.nombre ?? ''" [idCuenta]="usuarioActual?.idUsuario ?? 0" [correoCuenta]="usuarioActual?.correoElectronico ?? ''" (salir)="cerrarSesion()" />
+  <app-vista-admin [nombre]="usuarioActual?.nombre ?? ''" [idCuenta]="usuarioActual?.idUsuario ?? 0" (salir)="cerrarSesion()" />
 } @else {
 <app-navbar
   [vistaActual]="vistaActual"

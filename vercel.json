@@ -1,6 +1,16 @@
 {
   "buildCommand": "npm run build -- --output-mode static && node scripts/vercel-index.mjs",
   "outputDirectory": "dist/personas-frontend/browser",
+  "headers": [
+    {
+      "source": "/api/propiedades",
+      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "1" }]
+    },
+    {
+      "source": "/api/propiedades/catalogos",
+      "headers": [{ "key": "x-vercel-enable-rewrite-caching", "value": "1" }]
+    }
+  ],
   "rewrites": [
     { "source": "/api/:path*", "destination": "https://findimo-api.onrender.com/api/:path*" },
     { "source": "/imagenes/:path*", "destination": "https://findimo-api.onrender.com/imagenes/:path*" }

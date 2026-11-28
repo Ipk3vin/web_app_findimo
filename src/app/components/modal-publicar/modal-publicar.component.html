@@ -61,6 +61,12 @@
           </div>
         </div>
 
+        <p>Haz clic en el mapa para colocar el marcador o arrástralo para ajustarlo. El punto se mostrará en el anuncio.</p>
+        <app-mapa-vivienda [ubicacion]="ubicacion" [editable]="true"
+          (ubicacionChange)="!publicando && (ubicacion = $event)" />
+        @if (ubicacion) {
+          <p role="status">Ubicación seleccionada.</p>
+        }
       </section>
       <section class="publicar-seccion publicar-fotos">
         <label class="form-label" for="publicar-fotos">Fotos de la vivienda *</label>

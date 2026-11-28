@@ -1,13 +1,15 @@
 import { FotoViviendaComponent } from '../foto-vivienda/foto-vivienda.component';
 import { Component, ViewEncapsulation, Input, Output, EventEmitter, OnChanges, SimpleChanges } from '@angular/core';
 import { CommonModule } from '@angular/common';
-import { OpcionPropiedad, Propiedad, TIPOS_ENTORNO } from '../../models/propiedad.model';
+import { Coordenadas, OpcionPropiedad, Propiedad, TIPOS_ENTORNO } from '../../models/propiedad.model';
 import { Resena } from '../../models/resena.model';
+
+import { MapaViviendaComponent } from '../mapa-vivienda/mapa-vivienda.component';
 
 @Component({
   selector: 'app-vista-detalle',
   standalone: true,
-  imports: [FotoViviendaComponent, CommonModule],
+  imports: [FotoViviendaComponent, CommonModule, MapaViviendaComponent],
   encapsulation: ViewEncapsulation.None,
   templateUrl: './vista-detalle.component.html',
   styleUrl: './vista-detalle.component.css'
@@ -33,6 +35,7 @@ export class VistaDetalleComponent implements OnChanges {
   @Output() verDetalles = new EventEmitter<Propiedad>();
   @Output() mostrarToast = new EventEmitter<{ mensaje: string; tipo: 'success' | 'error' | 'info' }>();
 
+  ubicacion: Coordenadas | null = null;
   fotoActiva?: string;
   private fotosOcultas = new Set<string>();
 
@@ -75,6 +78,10 @@ export class VistaDetalleComponent implements OnChanges {
 
   ngOnChanges(changes: SimpleChanges): void {
     if (changes['propiedadSeleccionada']) {
+      const vivienda = this.propiedadSeleccionada;
+      this.ubicacion = vivienda?.latitud != null && vivienda.longitud != null
+        ? { latitud: vivienda.latitud, longitud: vivienda.longitud }
+        : null;
       this.fotoActiva = undefined;
       this.fotosOcultas.clear();
     }

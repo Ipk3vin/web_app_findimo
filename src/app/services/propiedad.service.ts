@@ -16,8 +16,9 @@ export class PropiedadService {
     return this.http.get<CatalogosPropiedad>(`${this.apiUrl}/catalogos`);
   }
 
-  obtenerTodas(): Observable<Propiedad[]> {
-    return this.http.get<any[]>(this.apiUrl).pipe(
+  obtenerTodas(actualizar = false): Observable<Propiedad[]> {
+    const url = actualizar ? `?actualizar=true` : this.apiUrl;
+    return this.http.get<any[]>(url).pipe(
       map((backendItems) => {
         if (!backendItems || backendItems.length === 0) {
           return [];
@@ -46,6 +47,8 @@ export class PropiedadService {
             area: item.area ?? null,
             direccion: direccion,
             distrito: distrito,
+            latitud: item.latitud ?? null,
+            longitud: item.longitud ?? null,
             entorno: item.entorno ?? [],
             reservada: item.reservada === true,
             estado: item.estado !== undefined ? item.estado : true,

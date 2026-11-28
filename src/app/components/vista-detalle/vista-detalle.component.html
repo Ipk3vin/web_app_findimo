@@ -178,6 +178,19 @@
       }
     </section>
 
+    @if (ubicacion) {
+      <section class="opiniones-vivienda" aria-labelledby="ubicacion-vivienda-titulo">
+        <header class="opiniones-encabezado">
+          <h2 id="ubicacion-vivienda-titulo">Ubicación de la vivienda</h2>
+        </header>
+        <app-mapa-vivienda class="detalle-mapa-vivienda" [ubicacion]="ubicacion" />
+        <p>
+          <a [href]="'https://www.google.com/maps/search/?api=1&query=' + ubicacion.latitud + ',' + ubicacion.longitud"
+            target="_blank" rel="noopener noreferrer">Abrir en Google Maps</a>
+        </p>
+      </section>
+    }
+
     @if (serviciosVivienda.length) {
       <section class="opiniones-vivienda" aria-labelledby="servicios-vivienda-titulo">
         <header class="opiniones-encabezado"><h2 id="servicios-vivienda-titulo">Servicios de la vivienda</h2></header>

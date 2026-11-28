@@ -8,7 +8,7 @@ import { PropiedadService } from './services/propiedad.service';
 import { UsuarioService } from './services/usuario.service';
 import { SolicitudService } from './services/solicitud.service';
 import { ResenaService } from './services/resena.service';
-import { CatalogosPropiedad, Propiedad, PropiedadRequest, LugarCercano, TIPOS_ENTORNO } from './models/propiedad.model';
+import { CatalogosPropiedad, Coordenadas, Propiedad, PropiedadRequest, LugarCercano, TIPOS_ENTORNO } from './models/propiedad.model';
 import { ActivarPerfilRequest, ModoCuenta, UsuarioRegistroRequest, UsuarioRegistroResponse } from './models/usuario.model';
 import { coincideUniversidad } from './models/universidades.model';
 import { Resena } from './models/resena.model';
@@ -75,6 +75,7 @@ export class App implements OnInit {
   cargandoResenasPropiedad = true;
   errorResenasPropiedad = false;
   private solicitudResenasPropiedad?: Subscription;
+  private solicitudPropiedades?: Subscription;
 
   // Lista de propiedades para la sección de comparación (US10 - Comparar propiedades lado a lado)
   idsComparacion: number[] = [];
@@ -367,10 +368,14 @@ export class App implements OnInit {
   }
 
   // Carga de propiedades desde el servicio (consumo de API REST mediante suscripción a Observable)
-  cargarPropiedades(): void {
+  cargarPropiedades(actualizar = false): void {
+    if (this.solicitudPropiedades && !this.solicitudPropiedades.closed) {
+      if (!actualizar) return;
+      this.solicitudPropiedades.unsubscribe();
+    }
     this.cargandoPropiedades = true;
     this.errorCargaPropiedades = false;
-    this.propiedadService.obtenerTodas().subscribe({
+    this.solicitudPropiedades = this.propiedadService.obtenerTodas(actualizar).subscribe({
       next: (datos: Propiedad[]) => {
         this.propiedades = datos;
         const idsDisponibles = new Set(datos.map(propiedad => propiedad.idPropiedad));
@@ -769,8 +774,8 @@ export class App implements OnInit {
     this.pubDistrito = 'Chorrillos';
   }
 
-  guardarPropiedad({ entorno, serviciosPersonalizados, fotos, fotosRetiradas }: {
-    entorno: LugarCercano[]; serviciosPersonalizados: string[]; fotos: File[]; fotosRetiradas: string[];
+  guardarPropiedad({ ubicacion, entorno, serviciosPersonalizados, fotos, fotosRetiradas }: {
+    ubicacion: Coordenadas | null; entorno: LugarCercano[]; serviciosPersonalizados: string[]; fotos: File[]; fotosRetiradas: string[];
   }): void {
     if (this.publicandoPropiedad) return;
 
@@ -799,6 +804,8 @@ export class App implements OnInit {
       idsServicios: this.pubIdsServicios,
       direccion: this.pubDireccion,
       distrito: this.pubDistrito,
+      latitud: ubicacion?.latitud,
+      longitud: ubicacion?.longitud,
       estado: true,
       entorno,
       serviciosPersonalizados,
@@ -810,7 +817,7 @@ export class App implements OnInit {
     this.propiedadService.guardarPropiedad(request, fotos, id).pipe(takeUntil(this.sesionCerrada)).subscribe({
       next: () => {
         this.publicandoPropiedad = false;
-        this.cargarPropiedades();
+        this.cargarPropiedades(true);
         this.cerrarEditorVivienda();
         this.changeDetector.markForCheck();
         this.mostrarToast(id ? 'Cambios de la vivienda guardados.' : '¡Habitación publicada exitosamente en Findimo!', 'success');
@@ -1040,7 +1047,6 @@ export class App implements OnInit {
 
     this.irAInicio();
     if (eraAdministrador) {
-      this.cargarPropiedades();
       this.cargarCatalogos();
     }
     this.mostrarToast('Has cerrado sesión correctamente.', 'info');
