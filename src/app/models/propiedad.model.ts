@@ -47,6 +47,7 @@ export interface Propiedad {
   latitud?: number | null;
   longitud?: number | null;
   estado: boolean;
+  desactivadaPorArrendador?: boolean;
   reservada?: boolean;
   entorno?: LugarCercano[];
   imagenesGaleria?: string[];

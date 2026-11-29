@@ -134,6 +134,7 @@ export class App implements OnInit {
   errorActivarPerfil = '';
 
   get puedeSolicitarAlquiler(): boolean {
+    if (this.propiedadSeleccionada?.estado === false) return false;
     if (!this.usuarioActual) return true;
     return this.modoCuenta === 'ESTUDIANTE' && !!this.usuarioActual.idPerfilEstudiante &&
       (!this.usuarioActual.idPerfilArrendador ||
@@ -199,6 +200,7 @@ export class App implements OnInit {
         .filter(id => Number.isSafeInteger(id) && id > 0).slice(0, 3);
     }
     this.recuperarVistaGuardada();
+    if (this.vistaActual === 'mis-viviendas') this.cargarMisViviendas();
     this.cargarPropiedades();
     this.cargarFavoritos();
     this.cargarCatalogos();
@@ -209,6 +211,7 @@ export class App implements OnInit {
   @HostListener('window:hashchange')
   alCambiarFragmento(): void {
     this.recuperarVistaGuardada();
+    if (this.vistaActual === 'mis-viviendas') this.cargarMisViviendas();
   }
 
   private recuperarSeccionInicio(): boolean {
@@ -306,9 +309,59 @@ export class App implements OnInit {
   solicitudChatInicial: number | null = null;
   viviendaChatInicial: number | null = null;
 
-  get misViviendas(): Propiedad[] {
-    const perfil = this.usuarioActual?.idPerfilArrendador;
-    return perfil ? this.propiedades.filter(propiedad => propiedad.idPerfilArrendador === perfil) : [];
+  misViviendas: Propiedad[] = [];
+  cargandoMisViviendas = false;
+  errorMisViviendas = false;
+  actualizandoViviendas = new Set<number>();
+  private solicitudMisViviendas?: Subscription;
+
+  cargarMisViviendas(): void {
+    if (this.modoCuenta !== 'ARRENDADOR' || !this.usuarioActual?.idPerfilArrendador) return;
+    this.solicitudMisViviendas?.unsubscribe();
+    this.cargandoMisViviendas = true;
+    this.errorMisViviendas = false;
+    this.solicitudMisViviendas = this.propiedadService.obtenerMisViviendas()
+      .pipe(takeUntil(this.sesionCerrada)).subscribe({
+        next: viviendas => {
+          this.misViviendas = viviendas;
+          this.cargandoMisViviendas = false;
+          this.changeDetector.markForCheck();
+        },
+        error: () => {
+          this.cargandoMisViviendas = false;
+          this.errorMisViviendas = true;
+          this.changeDetector.markForCheck();
+        }
+      });
+  }
+
+  cambiarEstadoVivienda(vivienda: Propiedad, activo: boolean): void {
+    const id = vivienda.idPropiedad;
+    const arrendador = this.usuarioActual?.idPerfilArrendador;
+    if (!arrendador || vivienda.estado === activo || (activo && !vivienda.desactivadaPorArrendador) || this.actualizandoViviendas.has(id) || this.modoCuenta !== 'ARRENDADOR' ||
+        arrendador !== vivienda.idPerfilArrendador) return;
+
+    this.actualizandoViviendas.add(id);
+    this.propiedadService.cambiarEstado(id, activo).pipe(takeUntil(this.sesionCerrada)).subscribe({
+      next: () => {
+        this.misViviendas = this.misViviendas.map(propiedad => propiedad.idPropiedad === id
+          ? { ...propiedad, estado: activo, desactivadaPorArrendador: !activo } : propiedad);
+        if (this.propiedadSeleccionada?.idPropiedad === id) this.propiedadSeleccionada.estado = activo;
+        if (this.cargandoMisViviendas) this.cargarMisViviendas();
+        this.actualizandoViviendas.delete(id);
+        this.propiedades = this.propiedades.filter(propiedad => propiedad.idPropiedad !== id);
+        this.actualizarUltimasPropiedades();
+        this.aplicarFiltros();
+        this.cargarPropiedades(true);
+        this.mostrarToast(activo ? 'Vivienda reactivada.' : 'Vivienda desactivada.', 'success');
+        this.changeDetector.markForCheck();
+      },
+      error: () => {
+        this.actualizandoViviendas.delete(id);
+        this.mostrarToast(activo ? 'No se pudo reactivar la vivienda.' : 'No se pudo desactivar la vivienda.', 'error');
+        this.changeDetector.markForCheck();
+      }
+    });
   }
 
   irAMensajes(idSolicitud: number | null = null, idVivienda: number | null = null): void {
@@ -327,7 +380,7 @@ export class App implements OnInit {
     if (this.modoCuenta !== 'ARRENDADOR' || !this.usuarioActual?.idPerfilArrendador) return;
     this.menuUsuarioAbierto = false;
     this.cambiarVista('mis-viviendas');
-    this.cargarPropiedades();
+    this.cargarMisViviendas();
     if (typeof window !== 'undefined') window.scrollTo({ top: 0 });
   }
 
@@ -375,7 +428,7 @@ export class App implements OnInit {
     }
     this.cargandoPropiedades = true;
     this.errorCargaPropiedades = false;
-    this.solicitudPropiedades = this.propiedadService.obtenerTodas(actualizar).subscribe({
+    this.solicitudPropiedades = this.propiedadService.obtenerTodas().subscribe({
       next: (datos: Propiedad[]) => {
         this.propiedades = datos;
         const idsDisponibles = new Set(datos.map(propiedad => propiedad.idPropiedad));
@@ -742,7 +795,7 @@ export class App implements OnInit {
   }
 
   editarVivienda(propiedad: Propiedad): void {
-    if (this.modoCuenta !== 'ARRENDADOR' || !this.usuarioActual?.idPerfilArrendador ||
+    if (!propiedad.estado || this.modoCuenta !== 'ARRENDADOR' || !this.usuarioActual?.idPerfilArrendador ||
       this.usuarioActual.idPerfilArrendador !== propiedad.idPerfilArrendador) return;
 
     this.viviendaEditando = propiedad;
@@ -818,6 +871,7 @@ export class App implements OnInit {
       next: () => {
         this.publicandoPropiedad = false;
         this.cargarPropiedades(true);
+        if (this.vistaActual === 'mis-viviendas') this.cargarMisViviendas();
         this.cerrarEditorVivienda();
         this.changeDetector.markForCheck();
         this.mostrarToast(id ? 'Cambios de la vivienda guardados.' : '¡Habitación publicada exitosamente en Findimo!', 'success');
@@ -989,6 +1043,10 @@ export class App implements OnInit {
   cerrarSesion(): void {
     const eraAdministrador = this.usuarioActual?.nombreRol === 'ADMINISTRADOR';
     this.sesionCerrada.next();
+    this.misViviendas = [];
+    this.cargandoMisViviendas = false;
+    this.errorMisViviendas = false;
+    this.actualizandoViviendas.clear();
     this.usuarioService.cerrarSesion();
     this.usuarioActual = null;
     this.modoCuenta = null;

@@ -16,9 +16,21 @@ export class PropiedadService {
     return this.http.get<CatalogosPropiedad>(`${this.apiUrl}/catalogos`);
   }
 
-  obtenerTodas(actualizar = false): Observable<Propiedad[]> {
-    const url = actualizar ? `?actualizar=true` : this.apiUrl;
-    return this.http.get<any[]>(url).pipe(
+  obtenerTodas(): Observable<Propiedad[]> {
+    return this.listar(this.apiUrl);
+  }
+
+  obtenerMisViviendas(): Observable<Propiedad[]> {
+    return this.listar(this.apiUrl + '/mis-viviendas', true);
+  }
+
+  cambiarEstado(id: number, activo: boolean): Observable<void> {
+    const accion = activo ? 'reactivar' : 'desactivar';
+    return this.http.patch<void>(this.apiUrl + '/' + id + '/' + accion, null, { withCredentials: true });
+  }
+
+  private listar(url: string, conSesion = false): Observable<Propiedad[]> {
+    return this.http.get<any[]>(url, { withCredentials: conSesion }).pipe(
       map((backendItems) => {
         if (!backendItems || backendItems.length === 0) {
           return [];
@@ -52,6 +64,7 @@ export class PropiedadService {
             entorno: item.entorno ?? [],
             reservada: item.reservada === true,
             estado: item.estado !== undefined ? item.estado : true,
+            desactivadaPorArrendador: item.desactivadaPorArrendador === true,
             idTipoPropiedad: item.idTipoPropiedad ?? null,
             idsServicios: item.idsServicios ?? [],
             serviciosPersonalizados: item.serviciosPersonalizados ?? [],

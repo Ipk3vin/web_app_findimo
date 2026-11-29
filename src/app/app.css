@@ -92,6 +92,21 @@ app-footer {
   color: var(--text-muted);
 }
 
+.mis-viviendas-page .vivienda-gestion {
+  display: grid;
+  gap: 0.35rem;
+}
+
+.mis-viviendas-page .desactivar-vivienda,
+.mis-viviendas-page .vivienda-desactivada .vivienda-estado {
+  color: #ad2430;
+}
+
+.mis-viviendas-page .vivienda-desactivada {
+  background: #fff1f2;
+  border: 1px solid #e9a8ae;
+}
+
 .comparacion-page {
   width: 100%;
   padding-block: 3rem 5rem;
