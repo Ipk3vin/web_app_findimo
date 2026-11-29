@@ -193,17 +193,17 @@
           <button type="button" class="btn-see-all" (click)="irABusqueda()">Explorar propiedades</button>
         }
       </header>
-      @if ((!propias && errorFavoritos) || errorCargaPropiedades) {
+      @if (propias ? errorMisViviendas : (errorFavoritos || errorCargaPropiedades)) {
         <div class="no-results-alert">
-          <p role="status">{{ (!propias && errorFavoritos) || 'No se pudo cargar el catálogo de viviendas.' }}</p>
-          <button type="button" class="btn-link-details" (click)="!propias && errorFavoritos ? cargarFavoritos() : cargarPropiedades()">Reintentar</button>
+          <p role="status">{{ propias ? 'No se pudieron cargar tus viviendas.' : (errorFavoritos || 'No se pudo cargar el catálogo de viviendas.') }}</p>
+          <button type="button" class="btn-link-details" (click)="propias ? cargarMisViviendas() : (errorFavoritos ? cargarFavoritos() : cargarPropiedades())">Reintentar</button>
         </div>
-      } @else if ((!propias && cargandoFavoritos) || cargandoPropiedades) {
+      } @else if (propias ? cargandoMisViviendas : (cargandoFavoritos || cargandoPropiedades)) {
         <p role="status">Cargando viviendas…</p>
       } @else {
         <div class="favoritos-grid">
           @for (prop of (propias ? misViviendas : propiedadesFavoritas); track prop.idPropiedad) {
-            <article class="findimo-room-card">
+            <article class="findimo-room-card" [class.vivienda-desactivada]="propias && !prop.estado">
               <div class="room-image-container">
                 <app-foto-vivienda [fotos]="prop.imagenesGaleria" [titulo]="prop.titulo"></app-foto-vivienda>
               </div>
@@ -215,11 +215,24 @@
                 <div class="room-stats-row favoritos-actions">
                   <button type="button" class="btn-link-details" (click)="verDetalles(prop)">Ver detalles</button>
                   @if (propias) {
-                    <button type="button" class="btn-link-details" (click)="editarVivienda(prop)">Editar vivienda</button>
-                    @if (prop.reservada) {
-                      <button type="button" class="btn-link-details" (click)="irAMensajes(null, prop.idPropiedad)">Finalizar alquiler</button>
-                    }
-                    <span class="vivienda-estado">{{ prop.reservada ? 'Reservada' : (prop.estado ? 'Disponible' : 'No disponible') }}</span>
+                    <div class="vivienda-gestion">
+                      @if (prop.estado) {
+                        <button type="button" class="btn-link-details" (click)="editarVivienda(prop)">Editar vivienda</button>
+                        <button type="button" class="btn-link-details desactivar-vivienda"
+                          [disabled]="actualizandoViviendas.has(prop.idPropiedad)" (click)="cambiarEstadoVivienda(prop, false)">
+                          {{ actualizandoViviendas.has(prop.idPropiedad) ? 'Desactivando…' : 'Desactivar vivienda' }}
+                        </button>
+                      } @else if (prop.desactivadaPorArrendador) {
+                        <button type="button" class="btn-link-details"
+                          [disabled]="actualizandoViviendas.has(prop.idPropiedad)" (click)="cambiarEstadoVivienda(prop, true)">
+                          {{ actualizandoViviendas.has(prop.idPropiedad) ? 'Reactivando…' : 'Reactivar vivienda' }}
+                        </button>
+                      }
+                      @if (prop.reservada) {
+                        <button type="button" class="btn-link-details" (click)="irAMensajes(null, prop.idPropiedad)">Finalizar alquiler</button>
+                      }
+                    </div>
+                    <span class="vivienda-estado">{{ !prop.estado ? 'Desactivada' : (prop.reservada ? 'Reservada' : 'Disponible') }}</span>
                   } @else {
                     <button type="button" class="btn-link-details" (click)="toggleFavorito(prop)" [attr.aria-label]="'Quitar ' + prop.titulo + ' de favoritos'">Quitar</button>
                   }
