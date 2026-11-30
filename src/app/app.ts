@@ -1012,11 +1012,6 @@ export class App implements OnInit {
   }
 
   iniciarSesion(): void {
-    if (!this.loginCorreo || !this.loginContrasena) {
-      this.mostrarToast('Ingresa tu correo y contraseña.', 'error');
-      return;
-    }
-
     this.usuarioService.iniciarSesion(this.loginCorreo, this.loginContrasena).pipe(takeUntil(this.sesionCerrada)).subscribe({
       next: (user: UsuarioRegistroResponse) => {
         this.usuarioActual = user;

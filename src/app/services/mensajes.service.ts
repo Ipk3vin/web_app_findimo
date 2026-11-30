@@ -39,34 +39,38 @@ export class MensajesService {
   private readonly url = `${ORIGEN_API}/api/mensajes`;
 
   listar(cuenta: number) {
-    return this.http.get<Conversacion[]>(this.url, { withCredentials: true, params: { cuenta } });
+    return this.http.get<Conversacion[]>(this.rutaCuenta(cuenta), { withCredentials: true });
   }
 
   perfilEstudiante(cuenta: number, solicitud: number) {
-    return this.http.get<PerfilEstudianteChat>(`${this.url}/${solicitud}/estudiante`,
-      { withCredentials: true, params: { cuenta } });
+    return this.http.get<PerfilEstudianteChat>(`${this.rutaCuenta(cuenta)}/${solicitud}/estudiante`,
+      { withCredentials: true });
   }
 
   gestionarReserva(cuenta: number, solicitud: number, estado: EstadoReserva) {
-    return this.http.put<Conversacion>(`${this.url}/${solicitud}/reserva`, { estado },
-      { withCredentials: true, params: { cuenta } });
+    return this.http.put<Conversacion>(`${this.rutaCuenta(cuenta)}/${solicitud}/reserva`, { estado },
+      { withCredentials: true });
   }
 
   finalizarAlquiler(cuenta: number, solicitud: number, codigo: string) {
-    return this.http.put<Conversacion>(`${this.url}/${solicitud}/finalizar-alquiler`, { codigo },
-      { withCredentials: true, params: { cuenta } });
+    return this.http.put<Conversacion>(`${this.rutaCuenta(cuenta)}/${solicitud}/finalizar-alquiler`, { codigo },
+      { withCredentials: true });
   }
 
   dejarResena(cuenta: number, solicitud: number, destino: 'estudiante' | 'arrendador' | 'vivienda', calificacion: number, comentario: string) {
-    return this.http.post<Conversacion>(`${this.url}/${solicitud}/resena-${destino}`, { calificacion, comentario },
-      { withCredentials: true, params: { cuenta } });
+    return this.http.post<Conversacion>(`${this.rutaCuenta(cuenta)}/${solicitud}/resena-${destino}`, { calificacion, comentario },
+      { withCredentials: true });
   }
 
   leer(cuenta: number, solicitud: number) {
-    return this.http.get<Mensaje[]>(`${this.url}/${solicitud}`, { withCredentials: true, params: { cuenta } });
+    return this.http.get<Mensaje[]>(`${this.rutaCuenta(cuenta)}/${solicitud}`, { withCredentials: true });
   }
 
   enviar(cuenta: number, solicitud: number, texto: string) {
-    return this.http.post<Mensaje>(`${this.url}/${solicitud}`, { texto }, { withCredentials: true, params: { cuenta } });
+    return this.http.post<Mensaje>(`${this.rutaCuenta(cuenta)}/${solicitud}`, { texto }, { withCredentials: true });
+  }
+
+  private rutaCuenta(cuenta: number): string {
+    return `${this.url}/cuenta/${cuenta}`;
   }
 }

@@ -6,34 +6,31 @@
 
   <div class="admin-contenido">
     <nav aria-label="Menú de administración">
-      @for (item of secciones; track item.id) {
-        <button type="button" [attr.aria-current]="seccion().id === item.id ? 'page' : null"
-          [disabled]="cargando() || cambiandoEstado() || accesoDenegado()" (click)="cargar(item)">{{ item.titulo }}</button>
+      @for (opcion of secciones; track opcion.id) {
+        <button type="button" [attr.aria-current]="seccion().id === opcion.id ? 'page' : null"
+          [disabled]="panelOcupado()" (click)="cargar(opcion)">{{ opcion.titulo }}</button>
       }
       <button type="button" class="salir" (click)="salir.emit()">Cerrar sesión</button>
     </nav>
 
     <main [attr.aria-busy]="cargando()">
       <h1>{{ seccion().id === 'resumen' ? 'Panel administrativo' : seccion().titulo }}</h1>
-      @if (seccion().id === 'administradores') {
+      @if (seccion().id === 'crear-administrador') {
         <form #nuevaCuenta class="nueva-cuenta"
-          (submit)="$event.preventDefault(); crearAdministrador(nuevaCuenta, correo.value, clave.value, confirmacion.value)">
-          <h2>Crear administrador</h2>
-          <label>Correo <input #correo type="email" name="correo" maxlength="255" autocomplete="off" required></label>
-          <label>Contraseña <input #clave type="password" name="clave" maxlength="72" autocomplete="new-password" required></label>
-          <label>Confirmar contraseña <input #confirmacion type="password" name="confirmacion" maxlength="72" autocomplete="new-password" required></label>
-          <button type="submit" [disabled]="cargando() || cambiandoEstado() || accesoDenegado()">Crear cuenta</button>
-          @if (errorNuevaCuenta()) { <p role="alert">{{ errorNuevaCuenta() }}</p> }
+          (submit)="$event.preventDefault(); crearAdministrador(nuevaCuenta, correo.value, contrasena.value)">
+          <label>Correo <input #correo type="text" inputmode="email" name="correo" autocomplete="off"></label>
+          <label>Contraseña <input #contrasena type="password" name="contrasena" inputmode="numeric" autocomplete="new-password"></label>
+          <button type="submit" [disabled]="panelOcupado()">Crear cuenta</button>
         </form>
       }
       @if (seccion().id === 'usuarios') {
         <form class="buscador" (submit)="$event.preventDefault(); cargar(seccion(), 0, termino.value)">
-          <label for="buscar-usuario">Buscar por nombre, correo o ID</label>
+          <label for="buscar-usuario">Buscar por correo</label>
           <div>
             <input #termino id="buscar-usuario" type="search" [value]="busqueda()">
-            <button type="submit" [disabled]="cargando() || cambiandoEstado() || accesoDenegado()">Buscar</button>
+            <button type="submit" [disabled]="panelOcupado()">Buscar</button>
             @if (busqueda()) {
-              <button type="button" [disabled]="cargando() || cambiandoEstado() || accesoDenegado()"
+              <button type="button" [disabled]="panelOcupado()"
                 (click)="termino.value = ''; cargar(seccion())">Limpiar</button>
             }
           </div>
@@ -64,7 +61,7 @@
                   @for (columna of seccion().columnas; track columna[0]) {
                     <th scope="col">{{ columna[1] }}</th>
                   }
-                  @if (accionEstado()) { <th scope="col">Acción</th> }
+                  @if (esSeccionUsuarios()) { <th scope="col">Acción</th> }
                 </tr>
               </thead>
               <tbody>
@@ -73,37 +70,35 @@
                     @for (columna of seccion().columnas; track columna[0]) {
                       <td>{{ mostrarCelda(fila, columna[0]) }}</td>
                     }
-                    @if (accionEstado(); as accion) {
+                    @if (esSeccionUsuarios()) {
                       <td>
-                        @if ((seccion().id !== 'usuarios' && seccion().id !== 'administradores') || puedeCambiarCuenta(fila)) {
-                          <button type="button" [disabled]="cambiandoEstado() || accesoDenegado()"
-                            (click)="cambiarEstado(fila)">
-                            {{ fila['estado'] === accion.estadoInactivo ? accion.restaurar : accion.retirar }}
-                          </button>
-                        } @else if (fila['id'] === idCuenta()) {
+                        @if (fila['id'] === idCuenta()) {
                           Tu cuenta
                         } @else {
-                          —
+                          <button type="button" [disabled]="panelOcupado()"
+                            (click)="cambiarEstado(fila.id, !fila['estado'])">
+                            @if (fila['estado']) {
+                              Desactivar
+                            } @else {
+                              Activar
+                            }
+                          </button>
                         }
-                        @if ((seccion().id === 'usuarios' || seccion().id === 'administradores')) {
-                          <button type="button" [disabled]="cambiandoEstado() || accesoDenegado()"
-                            [attr.aria-expanded]="cuentaContrasena() === fila['id']"
-                            (click)="abrirCambioContrasena(fila)">Cambiar contraseña</button>
-                        }
+                        <button type="button" [disabled]="panelOcupado()"
+                          (click)="cuentaContrasena.set(fila.id ?? null)">Cambiar contraseña</button>
                       </td>
                     }
                   </tr>
-                  @if (cuentaContrasena() !== null && cuentaContrasena() === fila['id']) {
+                  @if (esSeccionUsuarios() && cuentaContrasena() === fila['id']) {
                     <tr>
                       <td [attr.colspan]="seccion().columnas.length + 1">
                         <form class="nueva-cuenta"
-                          (submit)="$event.preventDefault(); guardarContrasena(fila, nuevaClave.value, repetirClave.value)">
+                          (submit)="$event.preventDefault(); cambiarContrasena(fila.id, nuevaContrasena.value, confirmarContrasena.value)">
                           <h2>Cambiar contraseña de {{ fila['correo'] }}</h2>
-                          <label>Nueva contraseña <input #nuevaClave type="password" maxlength="72" autocomplete="new-password" required></label>
-                          <label>Confirmar contraseña <input #repetirClave type="password" maxlength="72" autocomplete="new-password" required></label>
-                          <button type="submit" [disabled]="cambiandoEstado()">Guardar contraseña</button>
-                          <button type="button" [disabled]="cambiandoEstado()" (click)="cerrarCambioContrasena()">Cancelar</button>
-                          @if (errorContrasena()) { <p role="alert">{{ errorContrasena() }}</p> }
+                          <label>Nueva contraseña <input #nuevaContrasena type="password" inputmode="numeric" autocomplete="new-password"></label>
+                          <label>Confirmar contraseña <input #confirmarContrasena type="password" inputmode="numeric" autocomplete="new-password"></label>
+                          <button type="submit" [disabled]="guardandoCambios()">Guardar contraseña</button>
+                          <button type="button" [disabled]="guardandoCambios()" (click)="cerrarCambioContrasena()">Cancelar</button>
                         </form>
                       </td>
                     </tr>
@@ -115,9 +110,9 @@
         }
         @if (pagina() > 0 || resultado.haySiguiente) {
           <div class="paginacion">
-            <button type="button" [disabled]="pagina() === 0 || cambiandoEstado() || accesoDenegado()" (click)="cargar(seccion(), pagina() - 1, busqueda())">Anterior</button>
+            <button type="button" [disabled]="pagina() === 0 || panelOcupado()" (click)="cargar(seccion(), pagina() - 1, busqueda())">Anterior</button>
             <span>Página {{ pagina() + 1 }}</span>
-            <button type="button" [disabled]="!resultado.haySiguiente || cambiandoEstado() || accesoDenegado()" (click)="cargar(seccion(), pagina() + 1, busqueda())">Siguiente</button>
+            <button type="button" [disabled]="!resultado.haySiguiente || panelOcupado()" (click)="cargar(seccion(), pagina() + 1, busqueda())">Siguiente</button>
           </div>
         }
       }

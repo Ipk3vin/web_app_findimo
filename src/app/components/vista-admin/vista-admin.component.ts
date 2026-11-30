@@ -1,7 +1,7 @@
 import { ORIGEN_API } from '../../services/origen-api';
 import { HttpClient } from '@angular/common/http';
 import { Component, DestroyRef, OnInit, inject, input, output, signal } from '@angular/core';
-import { Observable, retry, throwError, timer } from 'rxjs';
+import { Observable } from 'rxjs';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 
 const SECCIONES = [
@@ -17,28 +17,19 @@ const SECCIONES = [
     ['estado', 'Estado'], ['fecha', 'Fecha']
   ] },
   { id: 'resenas', titulo: 'Reseñas', columnas: [
-    ['id', 'ID'], ['autor', 'Autor'], ['destino', 'Destino'], ['calificacion', 'Nota / 5'],
-    ['comentario', 'Comentario'], ['estado', 'Estado']
-  ] },
-  { id: 'administradores', titulo: 'Administradores', columnas: [
-    ['id', 'ID'], ['correo', 'Correo'], ['rol', 'Rol'], ['estado', 'Estado']
+    ['nombre', 'Nombre'], ['comentario', 'Comentario'], ['calificacion', 'Nota / 5'], ['estado', 'Estado']
   ] },
   { id: 'auditoria', titulo: 'Auditoría', columnas: [
-    ['id', 'ID'], ['fecha', 'Fecha'], ['evento', 'Acción'], ['id_usuario_editar', 'ID de editor'],
-    ['seccion', 'Sección'], ['id_registro', 'ID de registro'],
-    ['estado_anterior', 'Estado anterior'], ['estado_nuevo', 'Estado nuevo']
-  ] }
+    ['id', 'ID de auditoría'], ['fecha', 'Fecha y hora'],
+    ['id_usuario_editar', 'ID de quien editó'],
+    ['datos_anteriores', 'Datos anteriores'], ['datos_nuevos', 'Datos nuevos'], ['estado', 'Estado']
+  ] },
+  { id: 'crear-administrador', titulo: 'Crear administrador', columnas: [] }
 ] as const;
 
-const ACCIONES = {
-  usuarios: { estadoInactivo: 'Inactiva', retirar: 'Desactivar', restaurar: 'Reactivar' },
-  propiedades: { estadoInactivo: 'Retirada', retirar: 'Retirar', restaurar: 'Restaurar' },
-  resenas: { estadoInactivo: 'Oculta', retirar: 'Ocultar', restaurar: 'Restaurar' }
-} as const;
-
 type Seccion = typeof SECCIONES[number];
-type Fila = Record<string, string | number | boolean | null>;
-interface PaginaAdmin {
+type Fila = Record<string, string | number | boolean | null> & { id?: number };
+interface PaginaAdministracion {
   filas: Fila[];
   haySiguiente: boolean;
 }
@@ -53,45 +44,48 @@ export class VistaAdminComponent implements OnInit {
   readonly idCuenta = input.required<number>();
   readonly salir = output<void>();
   readonly secciones = SECCIONES;
-  readonly errorNuevaCuenta = signal('');
   readonly cuentaContrasena = signal<number | null>(null);
-  readonly errorContrasena = signal('');
   readonly seccion = signal<Seccion>(SECCIONES[0]);
   readonly pagina = signal(0);
   readonly busqueda = signal('');
-  readonly datos = signal<PaginaAdmin | null>(null);
+  readonly datos = signal<PaginaAdministracion | null>(null);
   readonly cargando = signal(false);
   readonly error = signal('');
-  readonly cambiandoEstado = signal(false);
+  readonly guardandoCambios = signal(false);
   readonly mensajeEstado = signal('');
   readonly accesoDenegado = signal(false);
 
   private readonly http = inject(HttpClient);
-  private readonly destroyRef = inject(DestroyRef);
+  private readonly referenciaDeDestruccion = inject(DestroyRef);
+
+  panelOcupado(): boolean {
+    return this.cargando() || this.guardandoCambios() || this.accesoDenegado();
+  }
 
   ngOnInit(): void {
     this.cargar(this.seccion());
   }
 
   cargar(seccion: Seccion, pagina = 0, buscar = ''): void {
-    if (this.cargando() || this.cambiandoEstado() || this.accesoDenegado()) return;
+    if (this.panelOcupado()) {
+      return;
+    }
     this.mensajeEstado.set('');
-    this.errorNuevaCuenta.set('');
     this.cerrarCambioContrasena();
     this.seccion.set(seccion);
     this.pagina.set(pagina);
     this.busqueda.set(buscar.trim());
     this.datos.set(null);
     this.error.set('');
+    if (seccion.id === 'crear-administrador') {
+      return;
+    }
+
     this.cargando.set(true);
-    this.http.get<PaginaAdmin>(`${ORIGEN_API}/api/admin/${seccion.id}`, {
+    this.http.get<PaginaAdministracion>(`${ORIGEN_API}/api/admin/${seccion.id}`, {
       withCredentials: true, params: { pagina, buscar: this.busqueda() }
     }).pipe(
-      retry({
-        count: 2,
-        delay: error => [0, 502, 503, 504].includes(error.status) ? timer(750) : throwError(() => error)
-      }),
-      takeUntilDestroyed(this.destroyRef)
+      takeUntilDestroyed(this.referenciaDeDestruccion)
     ).subscribe({
       next: datos => {
         this.datos.set(datos);
@@ -100,135 +94,114 @@ export class VistaAdminComponent implements OnInit {
       error: error => {
         this.cargando.set(false);
         this.accesoDenegado.set(error.status === 401 || error.status === 403);
-        this.error.set(this.accesoDenegado()
-          ? 'Tu sesión ya no tiene acceso al panel. Cierra sesión e ingresa de nuevo.'
-          : error.status === 0
-            ? 'No se pudo conectar con el servidor. Comprueba que esté iniciado y reintenta.'
-            : seccion.id === 'auditoria'
-              ? 'El servidor no pudo cargar el historial de Auditoría. Vuelve a intentarlo.'
-              : 'No se pudo cargar esta sección.');
+        if (this.accesoDenegado()) {
+          this.error.set('Tu sesión ya no tiene acceso al panel. Cierra sesión e ingresa de nuevo.');
+        } else if (error.status === 0) {
+          this.error.set('No se pudo conectar con el servidor. Comprueba que esté iniciado y reintenta.');
+        } else {
+          this.error.set('No se pudo cargar esta sección.');
+        }
       }
     });
   }
 
-  accionEstado() {
-    const seccion = this.seccion().id;
-    if (seccion === 'administradores') {
-      return { estadoInactivo: 'Inactiva', retirar: 'Dar de baja', restaurar: 'Reactivar' };
-    }
-    return seccion === 'usuarios' || seccion === 'propiedades' || seccion === 'resenas' ? ACCIONES[seccion] : null;
+  esSeccionUsuarios(): boolean {
+    return this.seccion().id === 'usuarios';
   }
 
-  puedeCambiarCuenta(fila: Fila): boolean {
-    return fila['id'] !== this.idCuenta();
-  }
-
-  crearAdministrador(formulario: HTMLFormElement, correo: string, contrasena: string, confirmacion: string): void {
-    if (this.cargando() || this.cambiandoEstado() || this.accesoDenegado()) return;
-    this.errorNuevaCuenta.set('');
-    this.mensajeEstado.set('');
-    if (contrasena !== confirmacion) {
-      this.errorNuevaCuenta.set('Las contraseñas no coinciden.');
+  crearAdministrador(formulario: HTMLFormElement, correo: string, contrasena: string): void {
+    if (this.panelOcupado()) {
       return;
     }
-
-    this.procesarCambio(this.http.post<void>(`${ORIGEN_API}/api/admin/administradores`,
-      { correo: correo.trim(), contrasena, confirmacion }, { withCredentials: true }), () => formulario.reset());
-  }
-
-  abrirCambioContrasena(fila: Fila): void {
-    const id = fila['id'];
-    if (typeof id !== 'number') return;
-    this.errorContrasena.set('');
-    this.cuentaContrasena.set(id);
+    const solicitud = this.http.post<void>(`${ORIGEN_API}/api/admin/administradores`,
+      { correo, contrasena }, { withCredentials: true });
+    this.guardarCambio(solicitud, 'Administrador creado.', 'El correo debe contener un @ y la contraseña debe tener al menos seis dígitos.',
+      () => formulario.reset());
   }
 
   cerrarCambioContrasena(): void {
-    this.errorContrasena.set('');
     this.cuentaContrasena.set(null);
   }
 
-  guardarContrasena(fila: Fila, contrasena: string, confirmacion: string): void {
-    const id = fila['id'];
-    if (typeof id !== 'number' || id !== this.cuentaContrasena()
-        || this.cambiandoEstado() || this.accesoDenegado()) return;
-
-    this.mensajeEstado.set('');
-    if (contrasena !== confirmacion) {
-      this.errorContrasena.set('Las contraseñas no coinciden.');
+  cambiarContrasena(identificadorUsuario: number | undefined, contrasena: string, confirmacion: string): void {
+    if (identificadorUsuario === undefined || this.panelOcupado()) {
       return;
     }
-
-    this.errorContrasena.set('');
-    this.cambiandoEstado.set(true);
-    this.http.patch<void>(`${ORIGEN_API}/api/admin/usuarios/${id}/contrasena`,
-      { contrasena, confirmacion }, { withCredentials: true })
-      .pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
-        next: () => {
-          this.cambiandoEstado.set(false);
-          this.cerrarCambioContrasena();
-          this.mensajeEstado.set('Contraseña cambiada. El cambio quedó en Auditoría.');
-        },
-        error: error => {
-          this.cambiandoEstado.set(false);
-          this.errorContrasena.set(error.status === 401 || error.status === 403
-            ? 'Tu cuenta no tiene permiso para cambiar esta contraseña.'
-            : error.status === 400 ? 'Ingresa una contraseña de hasta 72 bytes y confírmala.'
-              : 'No se pudo cambiar la contraseña.');
-        }
-      });
+    const solicitud = this.http.patch<void>(`${ORIGEN_API}/api/admin/usuarios/${identificadorUsuario}/contrasena`,
+      { contrasena, confirmacion }, { withCredentials: true });
+    this.guardarCambio(solicitud, 'Contraseña guardada.', 'Escribe la misma contraseña en ambos campos. Debe tener al menos seis dígitos.',
+      () => this.cerrarCambioContrasena());
   }
 
-  cambiarEstado(fila: Fila): void {
-    const id = fila['id'];
-    const seccion = this.seccion();
-    const accion = this.accionEstado();
-    if (!accion || typeof id !== 'number' || this.cambiandoEstado() || this.accesoDenegado()
-        || ((seccion.id === 'usuarios' || seccion.id === 'administradores') && !this.puedeCambiarCuenta(fila))) return;
-
-    const activo = fila['estado'] === accion.estadoInactivo;
-    if (!activo && fila['rol'] === 'ADMINISTRADOR' && !window.confirm('¿Dar de baja a este administrador?')) return;
-    const recurso = seccion.id === 'administradores' ? 'usuarios' : seccion.id;
-    this.procesarCambio(this.http.patch<void>(`${ORIGEN_API}/api/admin/${recurso}/${id}/estado`,
-      { activo }, { withCredentials: true }));
+  cambiarEstado(identificadorUsuario: number | undefined, activo: boolean): void {
+    if (identificadorUsuario === undefined || this.panelOcupado()) {
+      return;
+    }
+    if (identificadorUsuario === this.idCuenta()) {
+      return;
+    }
+    const solicitud = this.http.patch<void>(`${ORIGEN_API}/api/admin/usuarios/${identificadorUsuario}/estado`,
+      { activo }, { withCredentials: true });
+    this.guardarCambio(solicitud, 'Estado guardado.', 'No se pudo cambiar el estado.',
+      () => this.cargar(this.seccion(), this.pagina(), this.busqueda()));
   }
 
-  private procesarCambio(solicitud: Observable<void>, despuesDeCrear?: () => void): void {
-    const seccion = this.seccion();
+  private guardarCambio(solicitud: Observable<void>, mensajeExito: string, mensajeValidacion: string,
+    alGuardar: () => void): void {
+    this.error.set('');
     this.mensajeEstado.set('');
-    this.cambiandoEstado.set(true);
-    solicitud.pipe(takeUntilDestroyed(this.destroyRef)).subscribe({
+    this.guardandoCambios.set(true);
+    solicitud.pipe(takeUntilDestroyed(this.referenciaDeDestruccion)).subscribe({
       next: () => {
-        this.cambiandoEstado.set(false);
-        despuesDeCrear?.();
-        this.cargar(seccion, despuesDeCrear ? 0 : this.pagina(), this.busqueda());
-        this.mensajeEstado.set('Cambio guardado en Auditoría.');
+        this.guardandoCambios.set(false);
+        alGuardar();
+        this.mensajeEstado.set(mensajeExito);
       },
       error: error => {
-        this.cambiandoEstado.set(false);
+        this.guardandoCambios.set(false);
         this.accesoDenegado.set(error.status === 401 || error.status === 403);
-        const mensaje = this.accesoDenegado()
-          ? 'Tu sesión ya no tiene acceso al panel. Cierra sesión e ingresa de nuevo.'
-          : despuesDeCrear && error.status === 409 ? 'El correo ya está registrado.'
-          : despuesDeCrear && error.status === 400 ? 'Ingresa un correo completo (por ejemplo, nombre@upc.edu.pe) y una contraseña de hasta 72 bytes.'
-          : 'No se pudo guardar el cambio.';
-        (despuesDeCrear ? this.errorNuevaCuenta : this.mensajeEstado).set(mensaje);
+        if (this.accesoDenegado()) {
+          this.mensajeEstado.set('Tu sesión ya no tiene acceso al panel.');
+        } else if (error.status === 400) {
+          this.mensajeEstado.set(mensajeValidacion);
+        } else if (error.status === 409 && this.seccion().id === 'crear-administrador') {
+          this.mensajeEstado.set('El correo ya está registrado.');
+        } else {
+          this.mensajeEstado.set('No se pudo guardar el cambio.');
+        }
       }
     });
   }
 
-  mostrarCelda(fila: Fila, clave: string): string | number {
-    const valor = fila[clave];
-    if (clave === 'estado_anterior' || clave === 'estado_nuevo') {
-      if (valor === 'true') return 'Activo';
-      if (valor === 'false') return 'Inactivo';
-    }
-    if (clave === 'rol' && valor === 'ADMINISTRADOR') {
+  mostrarCelda(fila: Fila, nombreColumna: string): string | number {
+    const valor = fila[nombreColumna];
+    if (nombreColumna === 'rol' && valor === 'ADMINISTRADOR') {
       return 'Administrador';
     }
-    if (clave === 'fecha' && typeof valor === 'string') {
+    if (nombreColumna === 'fecha' && typeof valor === 'string') {
+      if (this.seccion().id === 'auditoria') {
+        return valor.replace('T', ' ');
+      }
       return valor.slice(0, 10).split('-').reverse().join('/');
     }
-    return typeof valor === 'boolean' ? String(valor) : valor ?? '—';
+    if (typeof valor === 'boolean') {
+      if (nombreColumna === 'estado' && this.seccion().id === 'resenas') {
+        if (valor) {
+          return 'Visible';
+        }
+        return 'Oculta';
+      }
+      if (nombreColumna === 'estado' && this.esSeccionUsuarios()) {
+        if (valor) {
+          return 'Activa';
+        }
+        return 'Inactiva';
+      }
+      return String(valor);
+    }
+    if (valor === null || valor === undefined) {
+      return '—';
+    }
+    return valor;
   }
 }

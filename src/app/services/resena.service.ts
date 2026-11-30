@@ -10,7 +10,7 @@ export class ResenaService {
   private readonly apiUrl = `${ORIGEN_API}/api/resenas`;
 
   obtenerResenasDePerfil(idUsuario: number): Observable<ResenasPerfil> {
-    return this.http.get<ResenasPerfil>(`${this.apiUrl}/perfil`, { withCredentials: true, params: { cuenta: idUsuario } });
+    return this.http.get<ResenasPerfil>(`${this.apiUrl}/perfil/cuenta/${idUsuario}`, { withCredentials: true });
   }
 
   obtenerResenasDelArrendador(idPropiedad: number): Observable<Resena[]> {
